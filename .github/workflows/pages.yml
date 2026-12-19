@@ -1,0 +1,57 @@
+# Witryna https://hejka-im.github.io/ – składana z publicznych repozytoriów:
+#   sdorpl/Hejka-IM      → site/ (strona główna) i docs/index.html (poradnik skórek),
+#   sdorpl/Hejka-IM-SDK  → docs/sdk.html (SDK wtyczek).
+# Składa ją tools/build-site.sh z repozytorium programu. Przebudowa: codziennie, ręcznie (Run workflow)
+# albo zdarzeniem repository_dispatch „rebuild”.
+name: Witryna
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+  repository_dispatch:
+    types: [rebuild]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: sdorpl/Hejka-IM
+          path: program
+          sparse-checkout: |
+            site
+            docs/index.html
+            tools/build-site.sh
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: sdorpl/Hejka-IM-SDK
+          path: sdk
+          sparse-checkout: docs
+      - run: HEJKA_SDK="$GITHUB_WORKSPACE/sdk" program/tools/build-site.sh "$GITHUB_WORKSPACE/_site"
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
